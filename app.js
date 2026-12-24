@@ -81,7 +81,7 @@ kelola() {
     Bahan: [['Nama'], ['Jenis', ['Bahan Baku', 'Produk Jadi']], ['Satuan'], ['Harga per Satuan', 'number'], ['Aktif', ['Ya', 'Tidak']]],
     Resep: [['ID Menu', opt(D.menu, menuName)], ['ID Bahan', opt(D.bahan, b => b.Nama + ' (' + b.Satuan + ')')], ['Takaran', 'number']],
     Pengguna: [['Nama'], ['Sandi', 'password'], ['Peran', ['kasir', 'pengelola']], ['Aktif', ['Ya', 'Tidak']]]};
-  if (form) { const [t, o] = form; return `<h1>${t}</h1>` + spec[t].map(([k, x], i) => Array.isArray(x) ? sel('f' + i, k, x, o[k]) : inp('f' + i, k, x, o[k])).join('') + btn('Simpan', 'simpan()', 'p w') + btn('Batal', 'form=null;render()', 'w'); }
+  if (form) { const [t, o] = form; return `<h1>${t}</h1>` + spec[t].map(([k, x], i) => Array.isArray(x) ? sel('f' + i, k, x, o[k]) : inp('f' + i, k, x, o[k])).join('') + btn('Simpan', 'simpan()', 'p w') + btn('Batal', 'go(page)', 'w'); }
   const name = (a, id) => a.find(x => x.ID === id);
   const label = {Menu: m => menuName(m) + ' • ' + rp(m.Harga) + ' • HPP ' + rp(D.resep.filter(r => r['ID Menu'] === m.ID).reduce((s, r) => s + r.Takaran * (name(D.bahan, r['ID Bahan'])?.['Harga per Satuan'] || 0), 0)),
     Bahan: b => b.Nama + ' • sisa ' + (+(D.sisa[b.ID] || 0).toFixed(2)) + ' ' + b.Satuan,
@@ -89,7 +89,7 @@ kelola() {
   return '<h1>Kelola</h1><h2>Pengeluaran</h2>' + inp('kt', 'Tanggal', 'date', day()) + inp('kk', 'Keterangan (mis. es batu)') + inp('kn', 'Nominal', 'number') + btn('Simpan pengeluaran', 'keluar()', 'p w') +
   D.pengeluaran.filter(r => r['Status Data'] === 'Aktif').slice(-8).reverse().map(r => `<div class="row"><span>${esc(r.Keterangan)}<small>${r.Tanggal} • ${rp(r.Nominal)}</small></span>${btn('Hapus', `hapus('${r.ID}')`)}</div>`).join('') +
   '<h2>Stok</h2>' + sel('sb', 'Item', opt(D.bahan, b => b.Nama)) + sel('sj', 'Jenis', [['Masuk', 'Stok masuk'], ['Koreksi', 'Koreksi (boleh minus)']]) + inp('sn', 'Jumlah', 'number') + btn('Simpan stok', "api({action:'stok',bahan:val('sb'),jenis:val('sj'),jumlah:val('sn')},'Stok tersimpan').then(render)", 'p w') +
-  Object.keys(spec).map(t => { const list = D[t.toLowerCase()]; return `<h2>${t}</h2>${btn('+ Tambah ' + t, `form=['${t}',{}];render()`, 'w')}${list.map(o => `<div class="row"><span>${esc(label[t](o))}${o.Aktif === 'Tidak' ? '<small>nonaktif</small>' : ''}</span>${btn('Ubah', `buka('${t}','${o.ID}')`)}</div>`).join('')}`; }).join('');
+  Object.keys(spec).map(t => { const list = D[t.toLowerCase()]; return `<h2>${t}</h2>${btn('t === 'Pengguna' ? '' : btn('+ Tambah ' + t, `buka('${t}')`, 'w')}${list.map(o => `<div class="row"><span>${esc(label[t](o))}${o.Aktif === 'Tidak' ? '<small>nonaktif</small>' : ''}</span>${btn('Ubah', `buka('${t}','${o.ID}')`)}</div>`).join('')}`; }).join('');
 }};
 function buka(t, id) { form = [t, {...D[t.toLowerCase()].find(x => x.ID === id)}]; render(); scrollTo(0, 0); }
 async function simpan() {
