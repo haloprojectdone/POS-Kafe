@@ -1,0 +1,20 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1456d9"><title>Episode POS</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--b:#1456d9;--t:#0f1b33;--m:#66738f;--g:linear-gradient(135deg,#1456d9,#41a4ff)}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 -apple-system,system-ui,sans-serif;color:var(--t);background:#fff;padding:calc(12px + env(safe-area-inset-top)) 14px 160px}
+h1{font-size:22px;margin:4px 0 12px}h2{font-size:16px;margin:20px 0 8px}
+button,input,select{font:inherit;border-radius:14px;min-height:46px;border:1px solid #dbe4f5;background:#fff;color:var(--t);padding:8px 12px}
+input,select{width:100%;margin:4px 0}button{font-weight:600}.p{background:var(--g);color:#fff;border:0}.w{width:100%;margin-top:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #edf1f9}
+.card{background:#f4f8ff;border-radius:18px;padding:12px;text-align:left}small{color:var(--m);display:block}b.n{font-size:19px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0}.chips button{white-space:nowrap}.on{background:var(--b);color:#fff}
+.bar{height:10px;border-radius:9px;background:var(--g);min-width:2px}
+nav,#cartbar{position:fixed;left:10px;right:10px;background:#ffffffcc;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid #dbe4f5;border-radius:22px;box-shadow:0 8px 28px #1456d922}
+nav{bottom:calc(8px + env(safe-area-inset-bottom));display:flex;padding:4px}nav button{flex:1;border:0;background:none;font-size:12px;padding:4px}nav .on{background:var(--g)}
+#cartbar{bottom:calc(76px + env(safe-area-inset-bottom));padding:6px}#cartbar button{width:100%}
+#msg{position:fixed;top:calc(10px + env(safe-area-inset-top));left:14px;right:14px;padding:12px;border-radius:14px;color:#fff;text-align:center;z-index:9}
+</style></head><body><div id="msg" hidden></div><main id="app"></main><div id="cartbar" hidden></div><nav id="nav" hidden></nav>
+<script src="app.js"></script></body></html>
