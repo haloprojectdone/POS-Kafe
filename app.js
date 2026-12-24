@@ -79,14 +79,19 @@ jual() {
   (boss() ? inp('tgl', 'Tanggal', 'date', edit?.Tanggal || day()) : '') + inp('cat', 'Catatan / nama / meja (opsional)', 'text', edit?.Catatan || '')) : '');
 },
 riwayat() {
-  const rows = D.omzet.filter(r => !boss() || r['Status Bayar'] === 'Open' || inRange(r)).filter(r => (!fkat || fkat === 'Semua' || r.Kategori === fkat) && (r.Produk + r.Catatan + r.Kasir).toLowerCase().includes(cari.toLowerCase()));
+  const rows = D.omzet.filter(r => boss() ? r['Status Bayar'] === 'Open' || inRange(r) : lihat === 'Open Bill' ? r['Status Bayar'] === 'Open' : r['Status Bayar'] === 'Lunas' && r.Tanggal >= ago(6)).filter(r => (!fkat || fkat === 'Semua' || r.Kategori === fkat) && ([r.Produk, r.Catatan, r.Kasir].join(' ')).toLowerCase().includes(cari.toLowerCase()));
   const g = {}; rows.forEach(r => (g[r['ID Transaksi']] ||= []).push(r));
-  return `<h1>${boss() ? 'Riwayat' : 'Open Bill'}</h1>` + (boss() ? period() + chips(['Semua', ...new Set(D.omzet.map(r => r.Kategori))], fkat || 'Semua', 'fkat') : '') +
+  return `<h1>Riwayat</h1>` + (boss() ? period() + chips(['Semua', ...new Set(D.omzet.map(r => r.Kategori))], fkat || 'Semua', 'fkat') : chips(['Open Bill', 'Riwayat'], lihat, 'lihat') + (lihat === 'Riwayat' ? '<small>Pesanan 7 hari terakhir, hanya untuk dilihat.</small>' : '')) +
   `<input placeholder="Cari produk, catatan, kasir" value="${esc(cari)}" onchange="cari=this.value;render()">` +
   (Object.entries(g).reverse().map(([id, a]) => { const f = a[0]; return `<div class="card" style="margin:8px 0"><b>${rp(sum(a, 'Total'))}</b> ${esc(f['Status Bayar'])}<small>${tgl(f.Tanggal)} ${f.Jam} • ${esc(f.Kasir)} ${esc(f.Catatan)}</small>${a.map(r => `<small>${r.Qty}× ${esc(r.Produk)}</small>`).join('')}
   ${f['Status Bayar'] === 'Open' ? btn('+ Tambah pesanan', `tambah('${id}')`, 'w') + btn('Finalisasi Cash', `lunas('${id}','Cash')`, 'p') + ' ' + btn('Finalisasi QRIS', `lunas('${id}','QRIS')`, 'p') : ''} ${boss() ? btn('Ubah', `ubah('${id}')`) + ' ' + btn('Hapus', `hapus('${id}')`) : ''}</div>`; }).join('') || '<p>Belum ada transaksi.</p>');
 },
 dashboard() {
+  if (!boss()) {
+    const mulai = kper === 'harian' ? day() : kper === 'mingguan' ? ago((new Date(day()).getDay() + 6) % 7) : day().slice(0, 8) + '01';
+    const a = D.omzet.filter(r => r['Status Bayar'] === 'Lunas' && r.Tanggal >= mulai && r.Tanggal <= day());
+    return '<h1>Produk terlaris</h1>' + chips(['harian', 'mingguan', 'bulanan'], kper, 'kper') + `<small>${tgl(mulai)} s.d. ${tgl(day())} (WITA)</small><h2>Item terjual: ${sum(a, 'Qty')}</h2>` + bars(group(a, r => r.Produk, 'Qty'), v => v);
+  }
   const paid = D.omzet.filter(r => r['Status Bayar'] === 'Lunas'), a = paid.filter(inRange), ids = new Set(a.map(r => r['ID Transaksi']));
   const omzet = sum(a, 'Total'), hpp = sum(D.modal.filter(r => r['Status Data'] === 'Aktif' && ids.has(r['ID Transaksi'])), 'Nominal');
   const exp = sum(D.pengeluaran.filter(r => r['Status Data'] === 'Aktif' && inRange(r)), 'Nominal');
@@ -125,7 +130,7 @@ kelola() {
     Pengguna: () => table(['Nama', 'Peran', 'Aktif', ''], D.pengguna.map(p => [esc(p.Nama), esc(p.Peran), esc(p.Aktif), ubahBtn('Pengguna', p)]))};
   return '<h1>Kelola</h1>' + chips(Object.keys(isi), tab, 'tab') + isi[tab]();
 }};
-let baru = false;
+let baru = false, kper = 'harian', lihat = 'Open Bill';
 function resepBaru() { buka('Menu'); baru = true; }
 function buka(t, id) { baru = false; form = [t, {...D[t.toLowerCase()].find(x => x.ID === id)}]; render(); scrollTo(0, 0); }
 async function simpan() {
@@ -155,7 +160,7 @@ function render() {
   if (!D) { nav.hidden = bar.hidden = $('#fab').hidden = true; $('#app').innerHTML = '<h1>projectPOS</h1>' + inp('un', 'Nama') + inp('pw', 'Sandi', 'password') + btn('Masuk', 'masuk()', 'p w'); return; }
   $('#app').innerHTML = views[page]();
   for (const id in keep) if ($('#' + id)) $('#' + id).value = keep[id];
-  const tabs = boss() ? [['dashboard', 'Dashboard'], ['riwayat', 'Riwayat'], ['kelola', 'Kelola'], ['absen', 'Absen']] : [['riwayat', 'Open Bill'], ['absen', 'Absen']];
+  const tabs = boss() ? [['dashboard', 'Dashboard'], ['riwayat', 'Riwayat'], ['kelola', 'Kelola'], ['absen', 'Absen']] : [['dashboard', 'Dashboard'], ['riwayat', 'Riwayat'], ['absen', 'Absen']];
   nav.hidden = false; nav.innerHTML = tabs.map(([k, t]) => btn(t, `go('${k}')`, page === k ? 'on' : '')).join('');
   $('#fab').hidden = page === 'jual';
   bar.hidden = !(page === 'jual' && Object.keys(cart).length);
