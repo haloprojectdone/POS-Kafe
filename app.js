@@ -74,7 +74,7 @@ jual() {
   return `<h1>${add ? 'Tambah ke Open Bill' : edit ? 'Ubah transaksi' : 'Tambah transaksi'}</h1>` + (add ? btn('Batal tambah', "add=null;cart={};disc={};go('riwayat')", 'w') : '') + chips(['Semua', ...new Set(act.map(m => m.Kategori))], kat, 'kat') +
   `<div class="grid">${act.filter(m => kat === 'Semua' || m.Kategori === kat).map(m => `<button class="card" onclick="qty('${m.ID}',1)">${esc(menuName(m))}<small>${rp(m.Harga)}${m['Diskon Tipe'] ? ' • promo' : ''}</small></button>`).join('')}</div>` +
   (act.length ? '' : '<p>Belum ada menu. Pengelola bisa menambahkannya di tab Kelola.</p>') +
-  (Object.keys(cart).length ? '<h2>Pesanan</h2>' + Object.entries(cart).map(([id, q]) => { const m = D.menu.find(x => x.ID === id); return `<div class="row"><span>${esc(menuName(m))}<small>${rp(price(m, q, disc[id]))}</small></span><span>${btn('−', `qty('${id}',-1)`)} ${q} ${btn('+', `qty('${id}',1)`)}</span></div>` + (boss() ? discBox(id) : ''); }).join('') + (add ? '' :
+  (Object.keys(cart).length ? '<h2>Pesanan</h2>' + Object.entries(cart).map(([id, q]) => { const m = D.menu.find(x => x.ID === id); return `<div class="row"><span>${esc(menuName(m))}<small>${rp(price(m, q, disc[id]))}</small></span><span>${btn('−', `qty('${id}',-1)`)} ${q} ${btn('+', `qty('${id}',1)`)}</span></div>` + discBox(id); }).join('') + (add ? '' :
   sel('metode', 'Pembayaran', ['Cash', 'QRIS']) + sel('bayar', 'Waktu bayar', [['langsung', 'Bayar langsung'], ['open', 'Open Bill']], edit?.['Status Bayar'] === 'Open' ? 'open' : 'langsung') +
   (boss() ? inp('tgl', 'Tanggal', 'date', edit?.Tanggal || day()) : '') + inp('cat', 'Catatan / nama / meja (opsional)', 'text', edit?.Catatan || '')) : '');
 },
