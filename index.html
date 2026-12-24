@@ -1,6 +1,6 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1456d9"><title>Episode POS</title>
+<meta name="theme-color" content="#1456d9"><title>projectPOS</title>
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--b:#1456d9;--t:#0f1b33;--m:#66738f;--g:linear-gradient(135deg,#1456d9,#41a4ff)}
@@ -16,5 +16,8 @@ nav,#cartbar{position:fixed;left:10px;right:10px;background:#ffffffcc;backdrop-f
 nav{bottom:calc(8px + env(safe-area-inset-bottom));display:flex;padding:4px}nav button{flex:1;border:0;background:none;font-size:12px;padding:4px}nav .on{background:var(--g)}
 #cartbar{bottom:calc(76px + env(safe-area-inset-bottom));padding:6px}#cartbar button{width:100%}
 #msg{position:fixed;top:calc(10px + env(safe-area-inset-top));left:14px;right:14px;padding:12px;border-radius:14px;color:#fff;text-align:center;z-index:9}
-</style></head><body><div id="msg" hidden></div><main id="app"></main><div id="cartbar" hidden></div><nav id="nav" hidden></nav>
+[hidden]{display:none!important}
+#fab{position:fixed;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:5;min-height:58px;padding:0 22px;border-radius:30px;box-shadow:0 8px 24px #1456d966}
+</style></head><body><div id="msg" hidden></div><main id="app"></main><div id="cartbar" hidden></div><nav id="nav" hidden></nav><button id="fab" class="p" onclick="go('jual')" hidden>+ Transaksi</button>
+<script>onerror = (m, f, l) => { document.getElementById("app").textContent = "Aplikasi error: " + m + " (baris " + l + ")"; };</script>
 <script src="app.js"></script></body></html>

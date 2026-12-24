@@ -9,6 +9,7 @@ let token = sessionStorage.getItem('tk'), D, page = 'jual', cart = {}, kat = 'Se
 
 function toast(t, ok = true) { const m = $('#msg'); m.textContent = t; m.style.background = ok ? '#12864a' : '#c62b3c'; m.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => m.hidden = true, 3000); }
 async function api(body, okMsg, quiet) {
+  if (!API.startsWith('https://')) return toast('URL Apps Script di app.js belum diisi', false);
   if (busy) return; busy = true; if (!quiet) toast('Memproses…');
   try {
     const r = await (await fetch(API, {method: 'POST', body: JSON.stringify({token, ...body})})).json();
@@ -89,7 +90,7 @@ kelola() {
   return '<h1>Kelola</h1><h2>Pengeluaran</h2>' + inp('kt', 'Tanggal', 'date', day()) + inp('kk', 'Keterangan (mis. es batu)') + inp('kn', 'Nominal', 'number') + btn('Simpan pengeluaran', 'keluar()', 'p w') +
   D.pengeluaran.filter(r => r['Status Data'] === 'Aktif').slice(-8).reverse().map(r => `<div class="row"><span>${esc(r.Keterangan)}<small>${r.Tanggal} • ${rp(r.Nominal)}</small></span>${btn('Hapus', `hapus('${r.ID}')`)}</div>`).join('') +
   '<h2>Stok</h2>' + sel('sb', 'Item', opt(D.bahan, b => b.Nama)) + sel('sj', 'Jenis', [['Masuk', 'Stok masuk'], ['Koreksi', 'Koreksi (boleh minus)']]) + inp('sn', 'Jumlah', 'number') + btn('Simpan stok', "api({action:'stok',bahan:val('sb'),jenis:val('sj'),jumlah:val('sn')},'Stok tersimpan').then(render)", 'p w') +
-  Object.keys(spec).map(t => { const list = D[t.toLowerCase()]; return `<h2>${t}</h2>${btn('t === 'Pengguna' ? '' : btn('+ Tambah ' + t, `buka('${t}')`, 'w')}${list.map(o => `<div class="row"><span>${esc(label[t](o))}${o.Aktif === 'Tidak' ? '<small>nonaktif</small>' : ''}</span>${btn('Ubah', `buka('${t}','${o.ID}')`)}</div>`).join('')}`; }).join('');
+  Object.keys(spec).map(t => { const list = D[t.toLowerCase()]; return `<h2>${t}</h2>${t === 'Pengguna' ? '' : btn('+ Tambah ' + t, `buka('${t}')`, 'w')}${list.map(o => `<div class="row"><span>${esc(label[t](o))}${o.Aktif === 'Tidak' ? '<small>nonaktif</small>' : ''}</span>${btn('Ubah', `buka('${t}','${o.ID}')`)}</div>`).join('')}`; }).join('');
 }};
 function buka(t, id) { form = [t, {...D[t.toLowerCase()].find(x => x.ID === id)}]; render(); scrollTo(0, 0); }
 async function simpan() {
@@ -112,11 +113,12 @@ async function masuk() { if (await api({action: 'login', nama: val('un'), sandi:
 function render() {
   const nav = $('#nav'), bar = $('#cartbar'), keep = {};
   document.querySelectorAll('#metode,#bayar,#tgl,#cat').forEach(e => keep[e.id] = e.value);
-  if (!D) { nav.hidden = bar.hidden = true; $('#app').innerHTML = '<h1>Episode POS</h1>' + inp('un', 'Nama') + inp('pw', 'Sandi', 'password') + btn('Masuk', 'masuk()', 'p w'); return; }
+  if (!D) { nav.hidden = bar.hidden = $('#fab').hidden = true; $('#app').innerHTML = '<h1>projectPOS</h1>' + inp('un', 'Nama') + inp('pw', 'Sandi', 'password') + btn('Masuk', 'masuk()', 'p w'); return; }
   $('#app').innerHTML = views[page]();
   for (const id in keep) if ($('#' + id)) $('#' + id).value = keep[id];
-  const tabs = boss() ? [['dashboard', 'Dashboard'], ['riwayat', 'Riwayat'], ['jual', '+ Transaksi'], ['kelola', 'Kelola'], ['absen', 'Absen']] : [['jual', '+ Transaksi'], ['riwayat', 'Open Bill'], ['absen', 'Absen']];
+  const tabs = boss() ? [['dashboard', 'Dashboard'], ['riwayat', 'Riwayat'], ['kelola', 'Kelola'], ['absen', 'Absen']] : [['riwayat', 'Open Bill'], ['absen', 'Absen']];
   nav.hidden = false; nav.innerHTML = tabs.map(([k, t]) => btn(t, `go('${k}')`, page === k ? 'on' : '')).join('');
+  $('#fab').hidden = page === 'jual';
   bar.hidden = !(page === 'jual' && Object.keys(cart).length);
   if (!bar.hidden) bar.innerHTML = btn('Simpan transaksi ' + rp(total()), 'jual()', 'p');
 }
