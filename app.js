@@ -4,24 +4,39 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 const rp = n => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
 const day = (d = new Date()) => d.toLocaleDateString('sv', {timeZone: 'Asia/Makassar'});
 const ago = n => day(new Date(Date.now() - n * 864e5));
-let token = sessionStorage.getItem('tk'), D, page = 'jual', cart = {}, kat = 'Semua', edit = null, busy = false,
+let token = sessionStorage.getItem('tk'), D, page = 'jual', cart = {}, kat = 'Semua', edit = null, pending = 0, antre = Promise.resolve(), tab = 'Menu',
   per = 'hari', from = day(), to = day(), trend = 'harian', cari = '', fkat = '', form = null, trx = null, disc = {}, add = null, rec = null;
 
 function toast(t, ok = true) { const m = $('#msg'); m.textContent = t; m.style.background = ok ? '#12864a' : '#c62b3c'; m.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => m.hidden = true, 3000); }
-async function api(body, okMsg, quiet) {
-  if (!API.startsWith('https://')) return toast('URL Apps Script di app.js belum diisi', false);
-  if (busy) return; busy = true; if (!quiet) toast('Memproses…');
+function status() { const m = $('#msg'); clearTimeout(toast.t); m.textContent = 'Menyimpan…'; m.style.background = '#1456d9'; m.hidden = false; }
+function keluarAkun() { token = D = null; sessionStorage.clear(); render(); }
+async function send(body, okMsg, quiet) {
   try {
     const r = await (await fetch(API, {method: 'POST', body: JSON.stringify({token, ...body})})).json();
     if (r.error) throw Error(r.error);
     D = r; if (r.token) sessionStorage.setItem('tk', token = r.token);
-    if (okMsg) toast(okMsg); else $('#msg').hidden = true;
+    try { sessionStorage.setItem('d', JSON.stringify(D)); } catch (e) {}
+    if (okMsg) toast(okMsg); else if (!quiet) $('#msg').hidden = true;
     return true;
   } catch (e) {
-    if (e.message === 'SESI') { token = D = null; sessionStorage.clear(); render(); }
-    toast(e.message === 'SESI' ? 'Silakan masuk lagi' : 'Gagal: ' + e.message, false);
-  } finally { busy = false; }
+    if (e.message === 'SESI') { keluarAkun(); toast('Silakan masuk lagi', false); }
+    else if (!['data', 'login'].includes(body.action) && confirm('Gagal menyimpan: ' + e.message + '\nKirim lagi?')) return send(body, okMsg);
+    else if (!quiet) toast('Gagal: ' + e.message, false);
+    return false;
+  }
 }
+// Kirim di latar belakang, berurutan, tanpa mengunci tombol
+function api(body, okMsg, quiet) {
+  if (!API.startsWith('https://')) { toast('URL Apps Script di app.js belum diisi', false); return Promise.resolve(false); }
+  if (body.action !== 'data') { body.req ||= crypto.randomUUID(); status(); }
+  pending++;
+  return antre = antre.then(() => send(body, okMsg, quiet)).finally(() => pending--);
+}
+const refresh = () => { if (D && !form && !rec && !/INPUT|SELECT/.test(document.activeElement?.tagName)) render(); };
+const kirim = (body, msg) => api(body, msg).then(ok => { if (ok) refresh(); else if (D) api({action: 'data'}, '', true).then(refresh); return ok; });
+const tgl = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '';
+const table = (head, rows) => `<div class="tw"><table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}">Belum ada data.</td></tr>`}</table></div>`;
+document.head?.insertAdjacentHTML('beforeend', '<style>.tw{overflow-x:auto;margin:8px 0;border:1px solid #dbe4f5;border-radius:14px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #edf1f9}th{background:#f4f8ff;white-space:nowrap}td button{min-height:36px;padding:4px 10px}button:active{transform:scale(.97)}button{touch-action:manipulation}</style>');
 const btn = (label, act, cls = '') => `<button class="${cls}" onclick="${act}">${label}</button>`;
 const chips = (arr, cur, v) => `<div class="chips">${arr.map(x => `<button class="${x === cur ? 'on' : ''}" data-v="${esc(x)}" onclick="${v}=this.dataset.v;render()">${esc(x)}</button>`).join('')}</div>`;
 const inp = (id, label, type = 'text', v = '') => `<label><small>${label}</small><input id="${id}" type="${type}" value="${esc(v)}" ${type === 'number' ? 'inputmode="decimal"' : ''}></label>`;
@@ -38,7 +53,8 @@ const unit = id => D.bahan.find(b => b.ID === id);
 const cost = r => (+r.t || 0) * (+unit(r.b)?.['Harga per Satuan'] || 0);
 function atur(id) { rec = {id, rows: D.resep.filter(r => r['ID Menu'] === id && +r.Takaran > 0).map(r => ({b: r['ID Bahan'], t: r.Takaran}))}; if (!rec.rows.length) rec.rows = [{b: '', t: ''}]; render(); scrollTo(0, 0); }
 function setRec(i, k, v) { rec.rows[i][k] = v; render(); }
-async function saveRec() { const rows = rec.rows.filter(r => r.b || r.t); if (rows.some(r => !r.b || !(+r.t > 0))) return toast('Lengkapi bahan dan gramasi', false); if (await api({action: 'resep', menu: rec.id, rows}, 'Resep tersimpan')) { rec = null; render(); } }
+function saveRec() { const rows = rec.rows.filter(r => r.b || r.t), menu = rec.id; if (rows.some(r => !r.b || !(+r.t > 0))) return toast('Lengkapi bahan dan gramasi', false); rec = null; render(); kirim({action: 'resep', menu, rows}, 'Resep tersimpan'); }
+function stok() { if (!val('sb') || !+val('sn')) return toast('Isi item dan jumlah', false); const b = {action: 'stok', bahan: val('sb'), jenis: val('sj'), jumlah: val('sn')}; $('#sn').value = ''; kirim(b, 'Stok tersimpan'); }
 function tambah(id) { cart = {}; disc = {}; edit = null; add = id; trx = null; go('jual'); }
 function range() {
   if (per === 'hari') return [day(), day()];
@@ -47,7 +63,7 @@ function range() {
   return [from, to];
 }
 const inRange = r => { const [a, b] = range(); return r.Tanggal >= a && r.Tanggal <= b; };
-const period = () => chips(['hari', 'minggu', 'bulan', 'custom'], per, 'per') + (per === 'custom' ? `<div class="grid"><input type="date" value="${from}" onchange="from=this.value;render()"><input type="date" value="${to}" onchange="to=this.value;render()"></div>` : '');
+const period = () => chips(['hari', 'minggu', 'bulan', 'custom'], per, 'per') + `<small>${tgl(range()[0])} s.d. ${tgl(range()[1])} (WITA)</small>` + (per === 'custom' ? `<div class="grid"><input type="date" value="${from}" onchange="from=this.value;render()"><input type="date" value="${to}" onchange="to=this.value;render()"></div>` : '');
 const sum = (a, k) => a.reduce((s, r) => s + Number(r[k] || 0), 0);
 const group = (a, key, k) => a.reduce((o, r) => { const g = key(r); o[g] = (o[g] || 0) + Number(r[k]); return o; }, {});
 const bars = (o, fmt, sort = true) => { let e = Object.entries(o); e = sort ? e.sort((a, b) => b[1] - a[1]) : e.sort(); const max = Math.max(1, ...e.map(x => x[1])); return e.map(([k, v]) => `<small>${esc(k)}: ${fmt(v)}</small><div class="bar" style="width:${v / max * 100}%"></div>`).join('') || '<small>Belum ada data pada periode ini.</small>'; };
@@ -67,7 +83,7 @@ riwayat() {
   const g = {}; rows.forEach(r => (g[r['ID Transaksi']] ||= []).push(r));
   return `<h1>${boss() ? 'Riwayat' : 'Open Bill'}</h1>` + (boss() ? period() + chips(['Semua', ...new Set(D.omzet.map(r => r.Kategori))], fkat || 'Semua', 'fkat') : '') +
   `<input placeholder="Cari produk, catatan, kasir" value="${esc(cari)}" onchange="cari=this.value;render()">` +
-  (Object.entries(g).reverse().map(([id, a]) => { const f = a[0]; return `<div class="card" style="margin:8px 0"><b>${rp(sum(a, 'Total'))}</b> ${esc(f['Status Bayar'])}<small>${f.Tanggal} ${f.Jam} • ${esc(f.Kasir)} ${esc(f.Catatan)}</small>${a.map(r => `<small>${r.Qty}× ${esc(r.Produk)}</small>`).join('')}
+  (Object.entries(g).reverse().map(([id, a]) => { const f = a[0]; return `<div class="card" style="margin:8px 0"><b>${rp(sum(a, 'Total'))}</b> ${esc(f['Status Bayar'])}<small>${tgl(f.Tanggal)} ${f.Jam} • ${esc(f.Kasir)} ${esc(f.Catatan)}</small>${a.map(r => `<small>${r.Qty}× ${esc(r.Produk)}</small>`).join('')}
   ${f['Status Bayar'] === 'Open' ? btn('+ Tambah pesanan', `tambah('${id}')`, 'w') + btn('Finalisasi Cash', `lunas('${id}','Cash')`, 'p') + ' ' + btn('Finalisasi QRIS', `lunas('${id}','QRIS')`, 'p') : ''} ${boss() ? btn('Ubah', `ubah('${id}')`) + ' ' + btn('Hapus', `hapus('${id}')`) : ''}</div>`; }).join('') || '<p>Belum ada transaksi.</p>');
 },
 dashboard() {
@@ -78,11 +94,11 @@ dashboard() {
   const key = r => trend === 'bulanan' ? r.Tanggal.slice(0, 7) : trend === 'mingguan' ? 'Minggu ' + (d => { d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); })(new Date(r.Tanggal)) : r.Tanggal;
   return '<h1>Dashboard</h1>' + period() + `<div class="grid">${[['Omzet', omzet], ['Modal (HPP)', hpp], ['Profit kotor', omzet - hpp], ['Pengeluaran', exp], ['Profit bersih', omzet - hpp - exp]].map(([k, v]) => `<div class="card"><small>${k}</small><b class="n">${rp(v)}</b></div>`).join('')}</div>
   <h2>Item terjual: ${sum(a, 'Qty')}</h2>${bars(group(a, r => r.Kategori, 'Qty'), v => v)}<h2>Pemasukan per produk</h2>${bars(group(a, r => r.Produk, 'Total'), rp)}
-  <h2>Hari ini vs kemarin</h2>${bars({'Hari ini': today, 'Kemarin': yest}, rp)}<h2>Tren</h2>${chips(['harian', 'mingguan', 'bulanan'], trend, 'trend')}${bars(Object.fromEntries(Object.entries(group(paid, key, 'Total')).sort().slice(-12)), rp, false)}`;
+  <h2>Hari ini vs kemarin</h2>${bars({'Hari ini': today, 'Kemarin': yest}, rp)}<h2>Tren</h2>${chips(['harian', 'mingguan', 'bulanan'], trend, 'trend')}${bars(Object.fromEntries(Object.entries(group(paid, key, 'Total')).sort().slice(-12).map(([k, v]) => [k.replace(/(\d{4})-(\d\d)(-(\d\d))?/, (m, y, mo, x, d) => (d ? d + '/' : '') + mo + '/' + y), v])), rp, false)}`;
 },
 absen() {
-  return `<h1>Absen</h1><p>${esc(D.user.nama)}</p><div class="grid">${btn('Absen masuk', "api({action:'absen',jenis:'Masuk'},'Absen masuk tersimpan').then(render)", 'p')}${btn('Absen pulang', "api({action:'absen',jenis:'Pulang'},'Absen pulang tersimpan').then(render)")}</div>` +
-  D.absensi.slice(-20).reverse().map(r => `<div class="row"><span>${esc(r.Nama)} (${r.Jenis})</span><small>${r.Tanggal} ${r.Jam}</small></div>`).join('') + btn('Keluar akun', 'sessionStorage.clear();location.reload()', 'w');
+  return `<h1>Absen</h1><p>${esc(D.user.nama)}</p><div class="grid">${btn('Absen masuk', "kirim({action:'absen',jenis:'Masuk'},'Absen masuk tersimpan')", 'p')}${btn('Absen pulang', "kirim({action:'absen',jenis:'Pulang'},'Absen pulang tersimpan')")}</div>` +
+  D.absensi.slice(-20).reverse().map(r => `<div class="row"><span>${esc(r.Nama)} (${r.Jenis})</span><small>${tgl(r.Tanggal)} ${r.Jam}</small></div>`).join('') + btn('Keluar akun', 'sessionStorage.clear();location.reload()', 'w');
 },
 kelola() {
   const opt = (a, f) => a.map(x => [x.ID, f(x)]);
@@ -96,28 +112,39 @@ kelola() {
   const name = (a, id) => a.find(x => x.ID === id);
   const label = {Menu: m => menuName(m) + ' • ' + rp(m.Harga) + ' • HPP ' + rp(D.resep.filter(r => r['ID Menu'] === m.ID).reduce((s, r) => s + r.Takaran * (name(D.bahan, r['ID Bahan'])?.['Harga per Satuan'] || 0), 0)),
     Bahan: b => b.Nama + ' • ' + rp(b['Harga Beli']) + ' / ' + b.Qty + ' ' + b.Satuan + ' • sisa ' + (+(D.sisa[b.ID] || 0).toFixed(2)) + ' ' + b.Satuan, Pengguna: p => p.Nama + ' • ' + p.Peran};
-  return '<h1>Kelola</h1><h2>Pengeluaran</h2>' + inp('kt', 'Tanggal', 'date', day()) + inp('kk', 'Keterangan (mis. es batu)') + inp('kn', 'Nominal', 'number') + btn('Simpan pengeluaran', 'keluar()', 'p w') +
-  D.pengeluaran.filter(r => r['Status Data'] === 'Aktif').slice(-8).reverse().map(r => `<div class="row"><span>${esc(r.Keterangan)}<small>${r.Tanggal} • ${rp(r.Nominal)}</small></span>${btn('Hapus', `hapus('${r.ID}')`)}</div>`).join('') +
-  '<h2>Stok</h2>' + sel('sb', 'Item', opt(D.bahan, b => b.Nama)) + sel('sj', 'Jenis', [['Masuk', 'Stok masuk'], ['Koreksi', 'Koreksi (boleh minus)']]) + inp('sn', 'Jumlah', 'number') + btn('Simpan stok', "api({action:'stok',bahan:val('sb'),jenis:val('sj'),jumlah:val('sn')},'Stok tersimpan').then(render)", 'p w') +
-  '<h2>Resep</h2>' + D.menu.filter(m => m.Aktif !== 'Tidak').map(m => `<div class="row"><span>${esc(menuName(m))}<small>${D.resep.filter(r => r['ID Menu'] === m.ID && +r.Takaran > 0).length} bahan</small></span>${btn('Atur resep', `atur('${m.ID}')`)}</div>`).join('') +
-  Object.keys(spec).map(t => { const list = D[t.toLowerCase()]; return `<h2>${t}</h2>${t === 'Pengguna' ? '' : btn('+ Tambah ' + t, `buka('${t}')`, 'w')}${list.map(o => `<div class="row"><span>${esc(label[t](o))}${o.Aktif === 'Tidak' ? '<small>nonaktif</small>' : ''}</span>${btn('Ubah', `buka('${t}','${o.ID}')`)}</div>`).join('')}`; }).join('');
+  const hpp = m => D.resep.filter(r => r['ID Menu'] === m.ID).reduce((s, r) => s + cost({b: r['ID Bahan'], t: r.Takaran}), 0);
+  const ubahBtn = (t, o) => btn('Ubah', `buka('${t}','${o.ID}')`);
+  const sisa = b => +(D.sisa[b.ID] || 0).toFixed(2);
+  const add1 = btn('+ Tambah ' + tab, `buka('${tab}')`, 'p w');
+  const isi = {
+    Menu: () => add1 + table(['Menu', 'Kategori', 'Harga', 'HPP', 'Aktif', ''], D.menu.map(m => [esc(menuName(m)), esc(m.Kategori), rp(m.Harga), rp(hpp(m)), esc(m.Aktif), ubahBtn('Menu', m)])),
+    Bahan: () => add1 + table(['Bahan', 'Harga beli', 'Qty', 'Satuan', 'Sisa', ''], D.bahan.map(b => [esc(b.Nama), rp(b['Harga Beli']), esc(b.Qty), esc(b.Satuan), sisa(b), ubahBtn('Bahan', b)])),
+    Resep: () => table(['Menu', 'Jumlah bahan', 'HPP', ''], D.menu.filter(m => m.Aktif !== 'Tidak').map(m => [esc(menuName(m)), D.resep.filter(r => r['ID Menu'] === m.ID && +r.Takaran > 0).length, rp(hpp(m)), btn('Atur', `atur('${m.ID}')`)])),
+    Stok: () => sel('sb', 'Item', opt(D.bahan, b => b.Nama)) + sel('sj', 'Jenis', [['Masuk', 'Stok masuk'], ['Koreksi', 'Koreksi (boleh minus)']]) + inp('sn', 'Jumlah', 'number') + btn('Simpan stok', 'stok()', 'p w') + table(['Item', 'Sisa', 'Satuan'], D.bahan.map(b => [esc(b.Nama), sisa(b), esc(b.Satuan)])),
+    Pengeluaran: () => inp('kt', 'Tanggal (DD/MM/YYYY)', 'date', day()) + inp('kk', 'Keterangan (mis. es batu)') + inp('kn', 'Nominal', 'number') + btn('Simpan pengeluaran', 'keluar()', 'p w') + table(['Tanggal', 'Keterangan', 'Nominal', ''], D.pengeluaran.filter(r => r['Status Data'] === 'Aktif').slice(-30).reverse().map(r => [tgl(r.Tanggal), esc(r.Keterangan), rp(r.Nominal), btn('Hapus', `hapus('${r.ID}')`)])),
+    Pengguna: () => table(['Nama', 'Peran', 'Aktif', ''], D.pengguna.map(p => [esc(p.Nama), esc(p.Peran), esc(p.Aktif), ubahBtn('Pengguna', p)]))};
+  return '<h1>Kelola</h1>' + chips(Object.keys(isi), tab, 'tab') + isi[tab]();
 }};
 function buka(t, id) { form = [t, {...D[t.toLowerCase()].find(x => x.ID === id)}]; render(); scrollTo(0, 0); }
 async function simpan() {
   const [t, o] = form, obj = {...o};
   document.querySelectorAll('#app label').forEach((l, i) => obj[l.querySelector('small').textContent] = val('f' + i));
   if (Object.entries(obj).some(([k, v]) => ['Nama', 'Kategori', 'Harga', 'Harga Beli', 'Qty'].includes(k) && v === '')) return toast('Lengkapi semua isian', false);
-  if (await api({action: 'simpan', tab: t, obj}, 'Tersimpan')) { form = null; render(); }
+  form = null; render(); kirim({action: 'simpan', tab: t, obj}, 'Tersimpan');
 }
-async function keluar() { if (!val('kk') || !(+val('kn') > 0)) return toast('Isi keterangan dan nominal yang benar', false); if (await api({action: 'keluar', tanggal: val('kt'), ket: val('kk'), nominal: val('kn')}, 'Pengeluaran tersimpan')) render(); }
-async function jual() {
+function keluar() { if (!val('kk') || !(+val('kn') > 0)) return toast('Isi keterangan dan nominal yang benar', false); const b = {action: 'keluar', tanggal: val('kt'), ket: val('kk'), nominal: val('kn')}; $('#kk').value = $('#kn').value = ''; kirim(b, 'Pengeluaran tersimpan'); }
+function jual() {
   trx ||= crypto.randomUUID();
-  const ok = await api({action: 'jual', trx: add || 'T' + trx, req: 'Q' + trx, tambah: !!add, ganti: edit?.['ID Transaksi'], metode: $('#metode')?.value, bayar: $('#bayar')?.value, tanggal: $('#tgl')?.value, catatan: $('#cat')?.value ?? '', items: Object.entries(cart).map(([id, qty]) => ({id, qty, disk: disc[id]?.on ? disc[id] : null}))}, 'Transaksi tersimpan');
-  if (ok) { const back = add; cart = {}; disc = {}; edit = add = trx = null; if (back) go('riwayat'); else { render(); scrollTo(0, 0); } }
+  const body = {action: 'jual', trx: add || 'T' + trx, req: 'Q' + trx, tambah: !!add, ganti: edit?.['ID Transaksi'], metode: $('#metode')?.value, bayar: $('#bayar')?.value, tanggal: $('#tgl')?.value, catatan: $('#cat')?.value ?? '', items: Object.entries(cart).map(([id, qty]) => ({id, qty, disk: disc[id]?.on ? disc[id] : null}))};
+  const lama = {cart, disc, edit, add, trx};
+  cart = {}; disc = {}; edit = add = trx = null;
+  if (lama.add) page = 'riwayat';
+  render(); scrollTo(0, 0);
+  kirim(body, 'Transaksi tersimpan').then(ok => { if (!ok && D && !Object.keys(cart).length) { ({cart, disc, edit, add, trx} = lama); page = 'jual'; render(); } });
 }
-async function lunas(id, metode) { if (await api({action: 'lunas', trx: id, metode}, 'Lunas')) render(); }
+function lunas(id, metode) { D.omzet.forEach(r => { if (r['ID Transaksi'] === id) r['Status Bayar'] = 'Lunas'; }); render(); kirim({action: 'lunas', trx: id, metode}, 'Lunas'); }
 function ubah(id) { const a = D.omzet.filter(r => r['ID Transaksi'] === id); cart = {}; disc = {}; add = null; let skip = 0; a.forEach(r => { const id = r['ID Menu']; if (!D.menu.some(m => m.ID === id && m.Aktif !== 'Tidak')) return skip++; cart[id] = (cart[id] || 0) + +r.Qty; if (r['Diskon Tipe']) disc[id] = {on: true, tipe: r['Diskon Tipe'], nilai: r['Diskon Nilai']}; }); if (skip) return toast('Ada menu yang sudah nonaktif, aktifkan dulu', false); edit = a[0]; trx = null; go('jual'); }
-async function hapus(id) { if (confirm('Yakin hapus data ini?') && await api({action: 'batal', trx: id}, 'Data dibatalkan')) render(); }
+function hapus(id) { if (!confirm('Yakin hapus data ini?')) return; D.omzet = D.omzet.filter(r => r['ID Transaksi'] !== id); if (D.pengeluaran) D.pengeluaran = D.pengeluaran.filter(r => r.ID !== id); render(); kirim({action: 'batal', trx: id}, 'Data dibatalkan'); }
 function go(p) { if (page === 'jual' && p !== 'jual' && (edit || add)) { cart = {}; disc = {}; edit = add = null; } page = p; form = rec = null; render(); scrollTo(0, 0); }
 async function masuk() { if (await api({action: 'login', nama: val('un'), sandi: val('pw')})) { page = boss() ? 'dashboard' : 'jual'; render(); } }
 function render() {
@@ -132,7 +159,9 @@ function render() {
   bar.hidden = !(page === 'jual' && Object.keys(cart).length);
   if (!bar.hidden) bar.innerHTML = btn('Simpan transaksi ' + rp(total()), 'jual()', 'p');
 }
-setInterval(async () => { if (D && page === 'dashboard' && !document.hidden && per !== 'custom' && await api({action: 'data'}, '', true)) render(); }, 30000);
+setInterval(() => { if (D && !pending && !document.hidden) api({action: 'data'}, '', true).then(ok => ok && ['dashboard', 'riwayat'].includes(page) && refresh()); }, 20000);
+if (typeof onbeforeunload !== 'undefined') onbeforeunload = () => pending && D ? true : undefined;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if (token) try { D = JSON.parse(sessionStorage.getItem('d')); if (D) page = boss() ? 'dashboard' : 'jual'; } catch (e) {}
 render();
-if (token) api({action: 'data'}).then(ok => ok && render());
+if (token) api({action: 'data'}, '', true).then(ok => ok && refresh());
