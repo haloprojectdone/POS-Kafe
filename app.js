@@ -5,7 +5,7 @@ const rp = n => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
 const day = (d = new Date()) => d.toLocaleDateString('sv', {timeZone: 'Asia/Makassar'});
 const ago = n => day(new Date(Date.now() - n * 864e5));
 let token = sessionStorage.getItem('tk'), D, page = 'jual', cart = {}, kat = 'Semua', edit = null, busy = false,
-  per = 'hari', from = day(), to = day(), trend = 'harian', cari = '', fkat = '', form = null, trx = null;
+  per = 'hari', from = day(), to = day(), trend = 'harian', cari = '', fkat = '', form = null, trx = null, disc = {}, add = null, rec = null;
 
 function toast(t, ok = true) { const m = $('#msg'); m.textContent = t; m.style.background = ok ? '#12864a' : '#c62b3c'; m.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => m.hidden = true, 3000); }
 async function api(body, okMsg, quiet) {
@@ -28,9 +28,18 @@ const inp = (id, label, type = 'text', v = '') => `<label><small>${label}</small
 const sel = (id, label, opts, v) => `<label><small>${label}</small><select id="${id}">${opts.map(o => { const [k, t] = [].concat(o); return `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t ?? k)}</option>`; }).join('')}</select></label>`;
 const boss = () => D.user.peran === 'pengelola';
 const menuName = m => m.Nama + (m.Varian ? ' (' + m.Varian + ')' : '');
-function price(m, q) { const h = +m.Harga, n = +m['Diskon Nilai'] || 0, t = m['Diskon Tipe']; return q * h - Math.round(t === 'persen' ? q * h * Math.min(n, 100) / 100 : t === 'potongan' ? q * Math.min(n, h) : t === 'b1g1' ? Math.floor(q / 2) * h : 0); }
-const total = () => Object.entries(cart).reduce((s, [id, q]) => s + price(D.menu.find(m => m.ID === id), q), 0);
-function qty(id, d) { cart[id] = (cart[id] || 0) + d; if (cart[id] <= 0) delete cart[id]; trx = null; render(); }
+function price(m, q, d) { const h = +m.Harga, n = +(d?.on ? d.nilai : m['Diskon Nilai']) || 0, t = d?.on && d.tipe ? d.tipe : m['Diskon Tipe']; return q * h - Math.round(t === 'persen' ? q * h * Math.min(n, 100) / 100 : t === 'potongan' ? q * Math.min(n, h) : t === 'b1g1' ? Math.floor(q / 2) * h : 0); }
+const total = () => Object.entries(cart).reduce((s, [id, q]) => s + price(D.menu.find(m => m.ID === id), q, disc[id]), 0);
+function qty(id, d) { cart[id] = (cart[id] || 0) + d; if (cart[id] <= 0) { delete cart[id]; delete disc[id]; } trx = null; render(); }
+function setDisc(id, k, v) { (disc[id] ||= {on: false, tipe: 'persen', nilai: ''})[k] = v; trx = null; render(); }
+function discBox(id) { const d = disc[id] || {}; return `<div style="padding:4px 0 8px"><label><input type="checkbox" style="width:auto;min-height:0" ${d.on ? 'checked' : ''} onchange="setDisc('${id}','on',this.checked)"> Diskon aktif</label>` +
+  (d.on ? `<div class="grid"><select onchange="setDisc('${id}','tipe',this.value)">${[['persen', 'Persen'], ['potongan', 'Potongan Rp'], ['b1g1', 'Beli 1 gratis 1']].map(([k, t]) => `<option value="${k}" ${d.tipe === k ? 'selected' : ''}>${t}</option>`).join('')}</select><input type="number" inputmode="decimal" min="0" placeholder="Nilai diskon" value="${esc(d.nilai)}" onchange="setDisc('${id}','nilai',this.value)"></div>` : '') + '</div>'; }
+const unit = id => D.bahan.find(b => b.ID === id);
+const cost = r => (+r.t || 0) * (+unit(r.b)?.['Harga per Satuan'] || 0);
+function atur(id) { rec = {id, rows: D.resep.filter(r => r['ID Menu'] === id && +r.Takaran > 0).map(r => ({b: r['ID Bahan'], t: r.Takaran}))}; if (!rec.rows.length) rec.rows = [{b: '', t: ''}]; render(); scrollTo(0, 0); }
+function setRec(i, k, v) { rec.rows[i][k] = v; render(); }
+async function saveRec() { const rows = rec.rows.filter(r => r.b || r.t); if (rows.some(r => !r.b || !(+r.t > 0))) return toast('Lengkapi bahan dan gramasi', false); if (await api({action: 'resep', menu: rec.id, rows}, 'Resep tersimpan')) { rec = null; render(); } }
+function tambah(id) { cart = {}; disc = {}; edit = null; add = id; trx = null; go('jual'); }
 function range() {
   if (per === 'hari') return [day(), day()];
   if (per === 'minggu') return [ago((new Date(day()).getDay() + 6) % 7), day()];
@@ -46,12 +55,12 @@ const bars = (o, fmt, sort = true) => { let e = Object.entries(o); e = sort ? e.
 const views = {
 jual() {
   const act = D.menu.filter(m => m.Aktif !== 'Tidak');
-  return `<h1>${edit ? 'Ubah transaksi' : 'Tambah transaksi'}</h1>` + chips(['Semua', ...new Set(act.map(m => m.Kategori))], kat, 'kat') +
+  return `<h1>${add ? 'Tambah ke Open Bill' : edit ? 'Ubah transaksi' : 'Tambah transaksi'}</h1>` + (add ? btn('Batal tambah', "add=null;cart={};disc={};go('riwayat')", 'w') : '') + chips(['Semua', ...new Set(act.map(m => m.Kategori))], kat, 'kat') +
   `<div class="grid">${act.filter(m => kat === 'Semua' || m.Kategori === kat).map(m => `<button class="card" onclick="qty('${m.ID}',1)">${esc(menuName(m))}<small>${rp(m.Harga)}${m['Diskon Tipe'] ? ' • promo' : ''}</small></button>`).join('')}</div>` +
   (act.length ? '' : '<p>Belum ada menu. Pengelola bisa menambahkannya di tab Kelola.</p>') +
-  (Object.keys(cart).length ? '<h2>Pesanan</h2>' + Object.entries(cart).map(([id, q]) => { const m = D.menu.find(x => x.ID === id); return `<div class="row"><span>${esc(menuName(m))}<small>${rp(price(m, q))}</small></span><span>${btn('−', `qty('${id}',-1)`)} ${q} ${btn('+', `qty('${id}',1)`)}</span></div>`; }).join('') +
-  sel('metode', 'Pembayaran', ['Cash', 'QRIS']) + sel('bayar', 'Waktu bayar', [['langsung', 'Bayar langsung'], ['open', 'Open Bill']]) +
-  (boss() ? inp('tgl', 'Tanggal', 'date', edit?.Tanggal || day()) : '') + inp('cat', 'Catatan (opsional)', 'text', edit?.Catatan || '') : '');
+  (Object.keys(cart).length ? '<h2>Pesanan</h2>' + Object.entries(cart).map(([id, q]) => { const m = D.menu.find(x => x.ID === id); return `<div class="row"><span>${esc(menuName(m))}<small>${rp(price(m, q, disc[id]))}</small></span><span>${btn('−', `qty('${id}',-1)`)} ${q} ${btn('+', `qty('${id}',1)`)}</span></div>` + (boss() ? discBox(id) : ''); }).join('') + (add ? '' :
+  sel('metode', 'Pembayaran', ['Cash', 'QRIS']) + sel('bayar', 'Waktu bayar', [['langsung', 'Bayar langsung'], ['open', 'Open Bill']], edit?.['Status Bayar'] === 'Open' ? 'open' : 'langsung') +
+  (boss() ? inp('tgl', 'Tanggal', 'date', edit?.Tanggal || day()) : '') + inp('cat', 'Catatan / nama / meja (opsional)', 'text', edit?.Catatan || '')) : '');
 },
 riwayat() {
   const rows = D.omzet.filter(r => !boss() || r['Status Bayar'] === 'Open' || inRange(r)).filter(r => (!fkat || fkat === 'Semua' || r.Kategori === fkat) && (r.Produk + r.Catatan + r.Kasir).toLowerCase().includes(cari.toLowerCase()));
@@ -59,7 +68,7 @@ riwayat() {
   return `<h1>${boss() ? 'Riwayat' : 'Open Bill'}</h1>` + (boss() ? period() + chips(['Semua', ...new Set(D.omzet.map(r => r.Kategori))], fkat || 'Semua', 'fkat') : '') +
   `<input placeholder="Cari produk, catatan, kasir" value="${esc(cari)}" onchange="cari=this.value;render()">` +
   (Object.entries(g).reverse().map(([id, a]) => { const f = a[0]; return `<div class="card" style="margin:8px 0"><b>${rp(sum(a, 'Total'))}</b> ${esc(f['Status Bayar'])}<small>${f.Tanggal} ${f.Jam} • ${esc(f.Kasir)} ${esc(f.Catatan)}</small>${a.map(r => `<small>${r.Qty}× ${esc(r.Produk)}</small>`).join('')}
-  ${f['Status Bayar'] === 'Open' ? btn('Lunas Cash', `lunas('${id}','Cash')`, 'p') + ' ' + btn('Lunas QRIS', `lunas('${id}','QRIS')`, 'p') : ''} ${boss() ? btn('Ubah', `ubah('${id}')`) + ' ' + btn('Hapus', `hapus('${id}')`) : ''}</div>`; }).join('') || '<p>Belum ada transaksi.</p>');
+  ${f['Status Bayar'] === 'Open' ? btn('+ Tambah pesanan', `tambah('${id}')`, 'w') + btn('Finalisasi Cash', `lunas('${id}','Cash')`, 'p') + ' ' + btn('Finalisasi QRIS', `lunas('${id}','QRIS')`, 'p') : ''} ${boss() ? btn('Ubah', `ubah('${id}')`) + ' ' + btn('Hapus', `hapus('${id}')`) : ''}</div>`; }).join('') || '<p>Belum ada transaksi.</p>');
 },
 dashboard() {
   const paid = D.omzet.filter(r => r['Status Bayar'] === 'Lunas'), a = paid.filter(inRange), ids = new Set(a.map(r => r['ID Transaksi']));
@@ -79,36 +88,37 @@ kelola() {
   const opt = (a, f) => a.map(x => [x.ID, f(x)]);
   const spec = {
     Menu: [['Nama'], ['Kategori'], ['Varian', ['', 'Panas', 'Dingin']], ['Harga', 'number'], ['Diskon Tipe', [['', 'Tanpa diskon'], ['persen', 'Persen'], ['potongan', 'Potongan harga'], ['b1g1', 'Beli 1 gratis 1']]], ['Diskon Nilai', 'number'], ['Aktif', ['Ya', 'Tidak']]],
-    Bahan: [['Nama'], ['Jenis', ['Bahan Baku', 'Produk Jadi']], ['Satuan'], ['Harga per Satuan', 'number'], ['Aktif', ['Ya', 'Tidak']]],
-    Resep: [['ID Menu', opt(D.menu, menuName)], ['ID Bahan', opt(D.bahan, b => b.Nama + ' (' + b.Satuan + ')')], ['Takaran', 'number']],
+    Bahan: [['Nama'], ['Jenis', ['Bahan Baku', 'Produk Jadi']], ['Harga Beli', 'number'], ['Qty', 'number'], ['Satuan', ['gr', 'ml', 'pcs']], ['Aktif', ['Ya', 'Tidak']]],
     Pengguna: [['Nama'], ['Sandi', 'password'], ['Peran', ['kasir', 'pengelola']], ['Aktif', ['Ya', 'Tidak']]]};
+  if (rec) { const tot = rec.rows.reduce((s, r) => s + cost(r), 0); return `<h1>Resep ${esc(menuName(D.menu.find(m => m.ID === rec.id)))}</h1>` + rec.rows.map((r, i) => `<div class="card" style="margin:8px 0"><select onchange="setRec(${i},'b',this.value)">${[['', 'Pilih bahan baku'], ...D.bahan.filter(b => b.Aktif !== 'Tidak').map(b => [b.ID, b.Nama])].map(([k, t]) => `<option value="${k}" ${r.b === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select><input type="number" inputmode="decimal" min="0" placeholder="Gramasi (${esc(unit(r.b)?.Satuan || 'gr/ml')})" value="${esc(r.t)}" onchange="setRec(${i},'t',this.value)"><div class="row"><b>${rp(cost(r))}</b>${btn('Hapus', `rec.rows.splice(${i},1);render()`)}</div></div>`).join('') +
+    (rec.rows.length < 20 ? btn(`+ Tambah bahan (${rec.rows.length}/20)`, "rec.rows.push({b:'',t:''});render()", 'w') : '') + `<h2>Total HPP: ${rp(tot)}</h2>` + btn('Simpan resep', 'saveRec()', 'p w') + btn('Batal', 'rec=null;render()', 'w'); }
   if (form) { const [t, o] = form; return `<h1>${t}</h1>` + spec[t].map(([k, x], i) => Array.isArray(x) ? sel('f' + i, k, x, o[k]) : inp('f' + i, k, x, o[k])).join('') + btn('Simpan', 'simpan()', 'p w') + btn('Batal', 'go(page)', 'w'); }
   const name = (a, id) => a.find(x => x.ID === id);
   const label = {Menu: m => menuName(m) + ' • ' + rp(m.Harga) + ' • HPP ' + rp(D.resep.filter(r => r['ID Menu'] === m.ID).reduce((s, r) => s + r.Takaran * (name(D.bahan, r['ID Bahan'])?.['Harga per Satuan'] || 0), 0)),
-    Bahan: b => b.Nama + ' • sisa ' + (+(D.sisa[b.ID] || 0).toFixed(2)) + ' ' + b.Satuan,
-    Resep: r => (name(D.menu, r['ID Menu']) ? menuName(name(D.menu, r['ID Menu'])) : '?') + ': ' + r.Takaran + ' ' + (name(D.bahan, r['ID Bahan'])?.Nama || '?'), Pengguna: p => p.Nama + ' • ' + p.Peran};
+    Bahan: b => b.Nama + ' • ' + rp(b['Harga Beli']) + ' / ' + b.Qty + ' ' + b.Satuan + ' • sisa ' + (+(D.sisa[b.ID] || 0).toFixed(2)) + ' ' + b.Satuan, Pengguna: p => p.Nama + ' • ' + p.Peran};
   return '<h1>Kelola</h1><h2>Pengeluaran</h2>' + inp('kt', 'Tanggal', 'date', day()) + inp('kk', 'Keterangan (mis. es batu)') + inp('kn', 'Nominal', 'number') + btn('Simpan pengeluaran', 'keluar()', 'p w') +
   D.pengeluaran.filter(r => r['Status Data'] === 'Aktif').slice(-8).reverse().map(r => `<div class="row"><span>${esc(r.Keterangan)}<small>${r.Tanggal} • ${rp(r.Nominal)}</small></span>${btn('Hapus', `hapus('${r.ID}')`)}</div>`).join('') +
   '<h2>Stok</h2>' + sel('sb', 'Item', opt(D.bahan, b => b.Nama)) + sel('sj', 'Jenis', [['Masuk', 'Stok masuk'], ['Koreksi', 'Koreksi (boleh minus)']]) + inp('sn', 'Jumlah', 'number') + btn('Simpan stok', "api({action:'stok',bahan:val('sb'),jenis:val('sj'),jumlah:val('sn')},'Stok tersimpan').then(render)", 'p w') +
+  '<h2>Resep</h2>' + D.menu.filter(m => m.Aktif !== 'Tidak').map(m => `<div class="row"><span>${esc(menuName(m))}<small>${D.resep.filter(r => r['ID Menu'] === m.ID && +r.Takaran > 0).length} bahan</small></span>${btn('Atur resep', `atur('${m.ID}')`)}</div>`).join('') +
   Object.keys(spec).map(t => { const list = D[t.toLowerCase()]; return `<h2>${t}</h2>${t === 'Pengguna' ? '' : btn('+ Tambah ' + t, `buka('${t}')`, 'w')}${list.map(o => `<div class="row"><span>${esc(label[t](o))}${o.Aktif === 'Tidak' ? '<small>nonaktif</small>' : ''}</span>${btn('Ubah', `buka('${t}','${o.ID}')`)}</div>`).join('')}`; }).join('');
 }};
 function buka(t, id) { form = [t, {...D[t.toLowerCase()].find(x => x.ID === id)}]; render(); scrollTo(0, 0); }
 async function simpan() {
   const [t, o] = form, obj = {...o};
   document.querySelectorAll('#app label').forEach((l, i) => obj[l.querySelector('small').textContent] = val('f' + i));
-  if (Object.entries(obj).some(([k, v]) => ['Nama', 'Kategori', 'Satuan', 'Harga', 'Harga per Satuan', 'Takaran'].includes(k) && v === '')) return toast('Lengkapi semua isian', false);
+  if (Object.entries(obj).some(([k, v]) => ['Nama', 'Kategori', 'Harga', 'Harga Beli', 'Qty'].includes(k) && v === '')) return toast('Lengkapi semua isian', false);
   if (await api({action: 'simpan', tab: t, obj}, 'Tersimpan')) { form = null; render(); }
 }
 async function keluar() { if (!val('kk') || !(+val('kn') > 0)) return toast('Isi keterangan dan nominal yang benar', false); if (await api({action: 'keluar', tanggal: val('kt'), ket: val('kk'), nominal: val('kn')}, 'Pengeluaran tersimpan')) render(); }
 async function jual() {
-  trx ||= 'T' + crypto.randomUUID();
-  const ok = await api({action: 'jual', trx, ganti: edit?.['ID Transaksi'], metode: val('metode'), bayar: val('bayar'), tanggal: $('#tgl')?.value, catatan: val('cat'), items: Object.entries(cart).map(([id, qty]) => ({id, qty}))}, 'Transaksi tersimpan');
-  if (ok) { cart = {}; edit = trx = null; render(); scrollTo(0, 0); }
+  trx ||= crypto.randomUUID();
+  const ok = await api({action: 'jual', trx: add || 'T' + trx, req: 'Q' + trx, tambah: !!add, ganti: edit?.['ID Transaksi'], metode: $('#metode')?.value, bayar: $('#bayar')?.value, tanggal: $('#tgl')?.value, catatan: $('#cat')?.value ?? '', items: Object.entries(cart).map(([id, qty]) => ({id, qty, disk: disc[id]?.on ? disc[id] : null}))}, 'Transaksi tersimpan');
+  if (ok) { const back = add; cart = {}; disc = {}; edit = add = trx = null; if (back) go('riwayat'); else { render(); scrollTo(0, 0); } }
 }
 async function lunas(id, metode) { if (await api({action: 'lunas', trx: id, metode}, 'Lunas')) render(); }
-function ubah(id) { const a = D.omzet.filter(r => r['ID Transaksi'] === id); cart = {}; a.forEach(r => { if (D.menu.some(m => m.ID === r['ID Menu'] && m.Aktif !== 'Tidak')) cart[r['ID Menu']] = +r.Qty; }); if (Object.keys(cart).length < a.length) return toast('Ada menu yang sudah nonaktif, aktifkan dulu', false); edit = a[0]; trx = null; go('jual'); }
+function ubah(id) { const a = D.omzet.filter(r => r['ID Transaksi'] === id); cart = {}; disc = {}; add = null; let skip = 0; a.forEach(r => { const id = r['ID Menu']; if (!D.menu.some(m => m.ID === id && m.Aktif !== 'Tidak')) return skip++; cart[id] = (cart[id] || 0) + +r.Qty; if (r['Diskon Tipe']) disc[id] = {on: true, tipe: r['Diskon Tipe'], nilai: r['Diskon Nilai']}; }); if (skip) return toast('Ada menu yang sudah nonaktif, aktifkan dulu', false); edit = a[0]; trx = null; go('jual'); }
 async function hapus(id) { if (confirm('Yakin hapus data ini?') && await api({action: 'batal', trx: id}, 'Data dibatalkan')) render(); }
-function go(p) { if (page === 'jual' && p !== 'jual' && edit) { cart = {}; edit = null; } page = p; form = null; render(); scrollTo(0, 0); }
+function go(p) { if (page === 'jual' && p !== 'jual' && (edit || add)) { cart = {}; disc = {}; edit = add = null; } page = p; form = rec = null; render(); scrollTo(0, 0); }
 async function masuk() { if (await api({action: 'login', nama: val('un'), sandi: val('pw')})) { page = boss() ? 'dashboard' : 'jual'; render(); } }
 function render() {
   const nav = $('#nav'), bar = $('#cartbar'), keep = {};
