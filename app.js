@@ -1,4 +1,4 @@
-const API = 'https://script.google.com/macros/s/AKfycbyE9FTHjrxQ_AyR7OL67yDvket3J_KFFYfMqw0a-jgpG1xw2RpHR9fEnpMu_LxlgeRXIA/exec';
+const API = 'TEMPEL_URL_APPS_SCRIPT_DI_SINI';
 const $ = s => document.querySelector(s), val = id => $('#' + id).value.trim();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const rp = n => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
@@ -119,7 +119,7 @@ kelola() {
   const isi = {
     Menu: () => add1 + table(['Menu', 'Kategori', 'Harga', 'HPP', 'Aktif', ''], D.menu.map(m => [esc(menuName(m)), esc(m.Kategori), rp(m.Harga), rp(hpp(m)), esc(m.Aktif), ubahBtn('Menu', m)])),
     Bahan: () => add1 + table(['Bahan', 'Harga beli', 'Qty', 'Satuan', 'Sisa', ''], D.bahan.map(b => [esc(b.Nama), rp(b['Harga Beli']), esc(b.Qty), esc(b.Satuan), sisa(b), ubahBtn('Bahan', b)])),
-    Resep: () => table(['Menu', 'Jumlah bahan', 'HPP', ''], D.menu.filter(m => m.Aktif !== 'Tidak').map(m => [esc(menuName(m)), D.resep.filter(r => r['ID Menu'] === m.ID && +r.Takaran > 0).length, rp(hpp(m)), btn('Atur', `atur('${m.ID}')`)])),
+    Resep: () => sel('rm', 'Pilih menu', opt(D.menu.filter(m => m.Aktif !== 'Tidak'), menuName)) + btn('+ Tambah Resep', "val('rm') ? atur(val('rm')) : toast('Tambahkan menu dulu', false)", 'p w') + table(['Menu', 'Jumlah bahan', 'HPP', ''], D.menu.filter(m => m.Aktif !== 'Tidak').map(m => [esc(menuName(m)), D.resep.filter(r => r['ID Menu'] === m.ID && +r.Takaran > 0).length, rp(hpp(m)), btn('Ubah', `atur('${m.ID}')`)])),
     Stok: () => sel('sb', 'Item', opt(D.bahan, b => b.Nama)) + sel('sj', 'Jenis', [['Masuk', 'Stok masuk'], ['Koreksi', 'Koreksi (boleh minus)']]) + inp('sn', 'Jumlah', 'number') + btn('Simpan stok', 'stok()', 'p w') + table(['Item', 'Sisa', 'Satuan'], D.bahan.map(b => [esc(b.Nama), sisa(b), esc(b.Satuan)])),
     Pengeluaran: () => inp('kt', 'Tanggal (DD/MM/YYYY)', 'date', day()) + inp('kk', 'Keterangan (mis. es batu)') + inp('kn', 'Nominal', 'number') + btn('Simpan pengeluaran', 'keluar()', 'p w') + table(['Tanggal', 'Keterangan', 'Nominal', ''], D.pengeluaran.filter(r => r['Status Data'] === 'Aktif').slice(-30).reverse().map(r => [tgl(r.Tanggal), esc(r.Keterangan), rp(r.Nominal), btn('Hapus', `hapus('${r.ID}')`)])),
     Pengguna: () => table(['Nama', 'Peran', 'Aktif', ''], D.pengguna.map(p => [esc(p.Nama), esc(p.Peran), esc(p.Aktif), ubahBtn('Pengguna', p)]))};
